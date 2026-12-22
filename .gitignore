@@ -1,0 +1,16 @@
+.env
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+gaia.db
+storage/secrets/*
+storage/documents/*
+storage/logs/*
+!storage/**/.gitkeep
