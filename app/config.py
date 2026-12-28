@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     job_retention_days: int = 180
     job_sources: str = "greenhouse,lever,remoteok"
     company_career_domains: str = ""
+    greenhouse_board_tokens: str = ""
+    lever_site_names: str = ""
 
     candidate_name: str = "Baltz"
     candidate_email: str = ""
@@ -83,6 +85,14 @@ class Settings(BaseSettings):
     @property
     def source_names(self) -> list[str]:
         return [x.strip().lower() for x in self.job_sources.split(",") if x.strip()]
+
+    @property
+    def greenhouse_boards(self) -> list[str]:
+        return [x.strip() for x in self.greenhouse_board_tokens.split(",") if x.strip()]
+
+    @property
+    def lever_sites(self) -> list[str]:
+        return [x.strip() for x in self.lever_site_names.split(",") if x.strip()]
 
 
 @lru_cache

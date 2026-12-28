@@ -5,7 +5,11 @@ from app.services.job_sources import build_sources
 async def run_discovery_once():
     if not settings.discovery_enabled:
         return []
-    sources = build_sources(settings.source_names)
+    sources = build_sources(
+        settings.source_names,
+        greenhouse_boards=settings.greenhouse_boards,
+        lever_sites=settings.lever_sites,
+    )
     collected = []
     for source in sources:
         try:

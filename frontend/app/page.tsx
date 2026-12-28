@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 
-type View = "overview" | "matching" | "draft" | "settings";
+type View = "overview" | "search" | "matching" | "draft" | "settings";
 type Job = {
   title: string;
   company: string;
@@ -34,6 +34,17 @@ type DraftResult = {
   requires_human_approval: boolean;
   warning: string;
 };
+type Listing = {
+  source: string;
+  source_id: string;
+  title: string;
+  company: string;
+  location: string | null;
+  url: string | null;
+  description: string;
+  tags?: string[];
+};
+type JobSearchResult = { count: number; jobs: Listing[]; sources: string[] };
 type ConfigStatus = {
   discovery_enabled: boolean;
   telegram_enabled: boolean;
@@ -295,7 +306,7 @@ export default function Home() {
   }
 
   const pageTitle =
-    view === "overview" ? "Your career workspace" : view === "matching" ? "Match preview" : view === "draft" ? "Application draft" : "Settings";
+    view === "overview" ? "Your career workspace" : view === "search" ? "Find jobs" : view === "matching" ? "Match preview" : view === "draft" ? "Application draft" : "Settings";
 
   return (
     <div className="app-shell">
@@ -308,6 +319,7 @@ export default function Home() {
         <nav className="sidebar-nav" aria-label="Main navigation">
           {([
             ["overview", "Overview"],
+            ["search", "Find jobs"],
             ["matching", "Match preview"],
             ["draft", "Application draft"],
             ["settings", "Settings"],
@@ -420,6 +432,19 @@ export default function Home() {
               onChange={updateSetting}
               onSubmit={saveSettings}
             />
+          ) : view === "search" ? (
+            <JobSearchPage onUseJob={(listing) => {
+              setJob({
+                title: listing.title ?? "",
+                company: listing.company ?? "",
+                description: listing.description ?? "",
+                location: listing.location ?? "",
+                url: listing.url ?? "",
+                requirements: listing.tags ?? [],
+              });
+              setRequirementsText((listing.tags ?? []).join(", "));
+              setView("matching");
+            }} />
           ) : (
             <section className="tool-view">
               <div className="tool-heading">
@@ -485,6 +510,41 @@ export default function Home() {
       </main>
     </div>
   );
+}
+
+function JobSearchPage({ onUseJob }: { onUseJob: (listing: Listing) => void }) {
+  const [query, setQuery] = useState("");
+  const [location, setLocation] = useState("");
+  const [result, setResult] = useState<JobSearchResult | null>(null);
+  const [error, setError] = useState("");
+  const [searching, setSearching] = useState(false);
+
+  async function search(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSearching(true);
+    setError("");
+    try {
+      setResult(await request<JobSearchResult>("/api/jobs/search", {
+        method: "POST",
+        body: JSON.stringify({ query, location, limit: 25 }),
+      }));
+    } catch (searchError) {
+      setError(searchError instanceof Error ? searchError.message : "Job search could not be completed.");
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  return <section className="tool-view">
+    <div className="tool-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> PUBLIC JOB SOURCES</div><h1>Find roles worth your time.</h1><p>Search supported public job feeds, then open a listing or use it for a match preview.</p></div></div>
+    <form className="form-card" onSubmit={search}>
+      <div className="form-card-heading"><span className="step-badge">01</span><div><h2>Search jobs</h2><p>Searches run when you press the button. Results are never applied to automatically.</p></div></div>
+      <div className="field-grid"><Field label="Keywords" value={query} onChange={setQuery} placeholder="e.g. Python, AI engineer, product designer" /><Field label="Location" value={location} onChange={setLocation} placeholder="e.g. Remote, Singapore" /></div>
+      <div className="form-footer"><span>Remote OK is enabled by default. Add company boards for Greenhouse or Lever in your environment.</span><button className="primary-button" type="submit" disabled={searching}>{searching ? "Searching…" : "Search jobs"}<AppIcon name="arrow" /></button></div>
+    </form>
+    {error && <div className="notice notice-error" role="alert">{error}</div>}
+    {result && <section className="result-card" style={{ marginTop: 24 }}><div className="result-card-top"><div><span className="result-overline">SEARCH RESULTS</span><h2>{result.count} matching role{result.count === 1 ? "" : "s"}</h2></div></div>{result.jobs.length ? <div className="component-list">{result.jobs.map((listing) => <div className="component-row" key={`${listing.source}-${listing.source_id}`}><div className="component-label"><span><strong>{listing.title}</strong><br />{listing.company}{listing.location ? ` · ${listing.location}` : ""}<br /><small>{listing.source}</small></span><div>{listing.url && <a href={listing.url} target="_blank" rel="noreferrer">Open listing</a>}<br /><button className="back-button" type="button" onClick={() => onUseJob(listing)}>Use for match</button></div></div></div>)}</div> : <p className="no-gaps">No listings matched. Try fewer keywords or a broader location.</p>}</section>}
+  </section>;
 }
 
 function SettingsPage({ configuration, form, busy, message, onChange, onSubmit }: { configuration: Configuration | null; form: Record<string, string | boolean | number>; busy: boolean; message: string; onChange: (key: string, value: string | boolean) => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {

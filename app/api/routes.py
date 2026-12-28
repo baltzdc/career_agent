@@ -2,8 +2,10 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, EmailStr, Field
+from app.config import settings
 from app.services.matching import score_job
 from app.services.application import create_application_draft
+from app.worker import run_discovery_once
 
 router = APIRouter()
 
@@ -62,6 +64,12 @@ class CandidateInput(BaseModel):
     preferences: dict = Field(default_factory=dict)
 
 
+class JobSearchInput(BaseModel):
+    query: str = Field(default="", max_length=160)
+    location: str = Field(default="", max_length=160)
+    limit: int = Field(default=25, ge=1, le=100)
+
+
 @router.post("/matching/preview")
 async def matching_preview(job: JobInput, candidate: CandidateInput):
     return score_job(job.model_dump(), candidate.model_dump())
@@ -70,6 +78,48 @@ async def matching_preview(job: JobInput, candidate: CandidateInput):
 @router.post("/applications/draft")
 async def application_draft(job: JobInput, candidate: CandidateInput):
     return await create_application_draft(job.model_dump(), candidate.model_dump())
+
+
+@router.post("/jobs/search")
+async def search_jobs(search: JobSearchInput):
+    """Fetch permitted public listings on demand and return matching results.
+
+    This intentionally uses the configured source APIs rather than scraping
+    job boards that do not provide a supported public feed.
+    """
+    jobs = await run_discovery_once()
+    query_terms = search.query.casefold().split()
+    location = search.location.casefold().strip()
+
+    def match_score(job: dict) -> int:
+        title_and_company = " ".join(str(job.get(field) or "") for field in ("title", "company")).casefold()
+        searchable = " ".join(
+            str(job.get(field) or "") for field in ("title", "company", "description", "tags")
+        ).casefold()
+        job_location = str(job.get("location") or "").casefold()
+        location_matches = (
+            not location
+            or location in job_location
+            or (location in {"remote", "anywhere", "worldwide"} and job.get("source") == "remoteok")
+        )
+        if not location_matches:
+            return -1
+        if not query_terms:
+            return 0
+        matched_terms = sum(term in searchable for term in query_terms)
+        if not matched_terms:
+            return -1
+        # Prefer title/company matches, while still returning relevant listings
+        # whose skills appear in the description or tags.
+        return matched_terms + sum(term in title_and_company for term in query_terms) * 10
+
+    scored_jobs = [(match_score(job), job) for job in jobs]
+    matches_found = [job for score, job in sorted(scored_jobs, key=lambda item: item[0], reverse=True) if score >= 0]
+    return {
+        "count": len(matches_found),
+        "jobs": matches_found[: search.limit],
+        "sources": settings.source_names,
+    }
 
 
 @router.get("/config/status")

@@ -49,6 +49,16 @@ npm run dev
 
 Open http://localhost:3000. The UI proxies requests to the API at `http://127.0.0.1:8000` by default. To use another API origin, set `GAIA_API_URL` before starting Next.js. The interface supports configuration/health status, match previews, and human-reviewable application drafts; it does not send applications.
 
+## Docker Compose
+
+Copy `.env.example` to `.env`, set `DB_PASSWORD`, and configure any other values you need. Then start the complete stack:
+
+```bash
+docker compose up --build -d
+```
+
+The deployment contains only three services: `frontend`, `api`, and `postgres`. The API runs database migrations before starting, and the frontend waits for its health check. The frontend is available at http://localhost:3000 and the API (including docs) at http://localhost:8000/docs. If port 8000 is already in use, set `API_PORT` in `.env` (for example, `API_PORT=8001`) and use that port for the API docs. The frontend proxies `/backend/*` requests to the Compose `api` service, so no browser-side API URL configuration is required.
+
 ## Configuration
 
 All runtime settings are environment-driven. See `.env.example` and `app/config.py`.

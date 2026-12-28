@@ -1,0 +1,12 @@
+.git
+.venv
+.pytest_cache
+__pycache__
+*.py[cod]
+frontend/node_modules
+frontend/.next
+gaia.db
+storage/secrets
+storage/documents
+storage/logs
+.env
